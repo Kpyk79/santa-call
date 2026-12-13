@@ -44,6 +44,11 @@
     <div class="status" id="status">Вхідний дзвінок…</div>
   </div>
 
+  <div id="inapp" hidden style="margin:0 20px 16px;padding:12px;border-radius:14px;background:rgba(255,255,255,.15);color:#fff;text-align:center;font-size:15px;line-height:1.4">
+    Щоб Санта вас чув, відкрийте цю сторінку в <b>Chrome</b> або <b>Safari</b>: натисніть ⋮ (або «Поділитися») → «Відкрити в браузері».
+    <button id="copy" style="display:block;margin:10px auto 0;padding:8px 16px;border:0;border-radius:10px;font-size:15px">Скопіювати посилання</button>
+  </div>
+
   <div class="buttons" id="incoming">
     <button class="btn decline" id="decline"><i>✕</i>Відхилити</button>
     <button class="btn accept" id="accept"><i>📞</i>Відповісти</button>
@@ -63,7 +68,13 @@ const $ = (id) => document.getElementById(id);
 const phone = $("phone"), statusEl = $("status");
 let conv = null, timer = null, startedAt = 0, muted = false;
 
-const setState = (cls, text) => { phone.className = "phone " + cls; if (text !== undefined) statusEl.textContent = text; };
+// Вбудовані браузери месенджерів часто не віддають мікрофон
+if (/Viber|Telegram|Instagram|FBAN|FBAV|Line\/|MicroMessenger/i.test(navigator.userAgent)) {
+  $("inapp").hidden = false;
+  $("copy").onclick = async () => { try { await navigator.clipboard.writeText(location.href); $("copy").textContent = "Скопійовано ✓"; } catch { $("copy").textContent = location.href; } };
+}
+
+const setState =(cls, text) => { phone.className = "phone " + cls; if (text !== undefined) statusEl.textContent = text; };
 const show = (incoming) => { $("incoming").hidden = !incoming; $("incall").hidden = incoming; };
 
 function tick() {
