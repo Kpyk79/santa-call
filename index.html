@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Вхідний дзвінок: Санта</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; align-items: center; justify-content: center; background: #05080f;
+         font-family: -apple-system, "Segoe UI", system-ui, sans-serif; color: #fff; }
+  .phone { position: relative; width: min(100vw, 420px); height: min(100vh, 860px); overflow: hidden;
+           display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+           padding: 14vh 24px 8vh; background: linear-gradient(170deg, #1d3557 0%, #0b1426 60%, #2a0d14 100%); }
+  @media (min-width: 440px) { .phone { border-radius: 36px; box-shadow: 0 0 0 8px #151a26, 0 20px 60px #000a; } }
+  .who { text-align: center; }
+  .avatar { width: 150px; height: 150px; margin: 0 auto 22px; border-radius: 50%; display: grid; place-items: center;
+            font-size: 84px; background: radial-gradient(circle at 35% 30%, #e63946, #8d0f1c); position: relative; }
+  .ringing .avatar::before, .ringing .avatar::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+            border: 2px solid #fff6; animation: pulse 2s infinite; }
+  .ringing .avatar::after { animation-delay: 1s; }
+  .speaking .avatar { animation: talk .5s ease-in-out infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+  @keyframes talk { to { transform: scale(1.07); } }
+  h1 { margin: 0; font-size: 2rem; font-weight: 500; }
+  .status { margin-top: 8px; font-size: 1.1rem; opacity: .75; min-height: 1.4em; }
+  .buttons { display: flex; width: 100%; justify-content: space-around; align-items: flex-end; }
+  .btn { display: flex; flex-direction: column; align-items: center; gap: 10px; background: none; border: 0; color: #fff;
+         font-size: .95rem; cursor: pointer; }
+  .btn i { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 30px; }
+  .accept i { background: #34c759; animation: shake 1.2s infinite; }
+  .decline i, .end i { background: #ff3b30; }
+  .mute i { background: #ffffff26; }
+  .mute.on i { background: #fff; color: #111; }
+  @keyframes shake { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="phone ringing" id="phone">
+  <div class="who">
+    <div class="avatar">🎅</div>
+    <h1>Санта Клаус</h1>
+    <div class="status" id="status">Вхідний дзвінок…</div>
+  </div>
+
+  <div class="buttons" id="incoming">
+    <button class="btn decline" id="decline"><i>✕</i>Відхилити</button>
+    <button class="btn accept" id="accept"><i>📞</i>Відповісти</button>
+  </div>
+
+  <div class="buttons" id="incall" hidden>
+    <button class="btn mute" id="mute"><i>🎤</i>Без звуку</button>
+    <button class="btn end" id="end"><i>📞</i>Завершити</button>
+  </div>
+</main>
+
+<script type="module">
+import { Conversation } from "https://esm.sh/@elevenlabs/client";
+
+const AGENT_ID = "agent_0801m9q893c4eyatzc3xk128wgd2";
+const $ = (id) => document.getElementById(id);
+const phone = $("phone"), statusEl = $("status");
+let conv = null, timer = null, startedAt = 0, muted = false;
+
+const setState = (cls, text) => { phone.className = "phone " + cls; if (text !== undefined) statusEl.textContent = text; };
+const show = (incoming) => { $("incoming").hidden = !incoming; $("incall").hidden = incoming; };
+
+function tick() {
+  const s = Math.floor((Date.now() - startedAt) / 1000);
+  statusEl.textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+
+function finish(text) {
+  clearInterval(timer);
+  conv = null;
+  setState("", text);
+  show(true);
+  $("accept").lastChild.textContent = "Передзвонити";
+  $("decline").hidden = true;
+}
+
+$("accept").onclick = async () => {
+  setState("", "З'єднання…");
+  show(false);
+  try {
+    // mic permission is asked here, on the tap
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+    conv = await Conversation.startSession({
+      agentId: AGENT_ID,
+      connectionType: "webrtc",
+      onConnect: () => { startedAt = Date.now(); timer = setInterval(tick, 500); tick(); },
+      onModeChange: ({ mode }) => phone.classList.toggle("speaking", mode === "speaking"),
+      onDisconnect: () => { if (conv) finish("Дзвінок завершено"); },
+      onError: (e) => { console.error(e); finish("Не вдалося зʼєднатися"); },
+    });
+  } catch (e) {
+    console.error(e);
+    finish(e.name === "NotAllowedError" ? "Потрібен доступ до мікрофона" : "Не вдалося зʼєднатися");
+  }
+};
+
+$("decline").onclick = () => { setState("", "Дзвінок відхилено"); $("incoming").hidden = true; };
+
+$("end").onclick = async () => {
+  const c = conv; conv = null;
+  try { await c?.endSession(); } catch (e) { console.error(e); }
+  finish("Дзвінок завершено");
+};
+
+$("mute").onclick = () => {
+  muted = !muted;
+  conv?.setMicMuted(muted);
+  $("mute").classList.toggle("on", muted);
+};
+</script>
+</body>
+</html>
